@@ -8,7 +8,7 @@ namespace mod {
 
 namespace {
 
-const ModuleInfo kInfo = {"ODST", kModuleApi, 100, "Overdrive", kCapEffect, 0, 0, 0, 14000, 3};
+const ModuleInfo kInfo = {"ODST", kModuleApi, 100, "Overdrive", kCapEffect, 0, 0, 0, 14500, 3};
 
 class Module final : public IModule {
 public:

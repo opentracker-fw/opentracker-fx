@@ -29,6 +29,7 @@ float makeUp(float g, float q, float k) {
 namespace {
 
 constexpr float kDcHz = 20.0f;
+constexpr float kSane = 1e6f;   // filter memory beyond this (or not finite): reset
 
 // The clippers as seen by the ADAA kernel: the curve f, its antiderivative F,
 // where the flat parts begin (kHi / kLo) and their values (kTop / kBot).
@@ -120,11 +121,14 @@ void odChannel(float* x, uint32_t n, OdInst& st, int c, const OdBlock& k) {
         lt += aT * (y - lt);
         x[i] = dry * in + (wP * lt + wQ * low);
     }
-    st.low[c] = va::flush(low);
-    st.w1[c] = va::flush(w1);
-    st.G1[c] = va::flush(G1);
-    st.dc[c] = va::flush(dc);
-    st.lt[c] = va::flush(lt);
+    low = va::flush(low), w1 = va::flush(w1), G1 = va::flush(G1), dc = va::flush(dc), lt = va::flush(lt);
+    // Upstream silent: the Tone low-pass would decay alone through the
+    // subnormals next block; it ends here too.
+    if (low == 0.0f && w1 == 0.0f && dc == 0.0f) lt = 0.0f;
+    // A NaN / Inf (or absurd) input would latch: that channel starts over.
+    if (!(std::fabs(low) + std::fabs(w1) + std::fabs(G1) + std::fabs(dc) + std::fabs(lt) <= kSane))
+        low = w1 = G1 = dc = lt = 0.0f;
+    st.low[c] = low, st.w1[c] = w1, st.G1[c] = G1, st.dc[c] = dc, st.lt[c] = lt;
 }
 
 // --- Distortion -----------------------------------------------------------------
@@ -156,13 +160,17 @@ void dsChannel(float* x, uint32_t n, DsWork& w, int c, const DsBlock& k) {
         lb += aB * (lf - lb);
         x[i] = dry * in + (wLo * la + wHi * (lf - lb));
     }
-    w.pl[c] = va::flush(pl);
-    w.u1[c] = va::flush(u1);
-    w.F1[c] = va::flush(F1);
-    w.dc[c] = va::flush(dc);
-    w.lf[c] = va::flush(lf);
-    w.la[c] = va::flush(la);
-    w.lb[c] = va::flush(lb);
+    pl = va::flush(pl), u1 = va::flush(u1), F1 = va::flush(F1), dc = va::flush(dc);
+    lf = va::flush(lf), la = va::flush(la), lb = va::flush(lb);
+    // Upstream silent: the fizz and tone low-passes would decay alone through
+    // the subnormals next block; they end here too.
+    if (pl == 0.0f && u1 == 0.0f && dc == 0.0f) lf = la = lb = 0.0f;
+    // A NaN / Inf (or absurd) input would latch: that channel starts over.
+    if (!(std::fabs(pl) + std::fabs(u1) + std::fabs(F1) + std::fabs(dc) + std::fabs(lf) + std::fabs(la) +
+              std::fabs(lb) <=
+          kSane))
+        pl = u1 = F1 = dc = lf = la = lb = 0.0f;
+    w.pl[c] = pl, w.u1[c] = u1, w.F1[c] = F1, w.dc[c] = dc, w.lf[c] = lf, w.la[c] = la, w.lb[c] = lb;
 }
 
 }  // namespace
@@ -177,7 +185,7 @@ const EffectParam& OverdriveEffect::param(int i) const {
     return kParams[i < 0 || i > 4 ? 0 : i];
 }
 
-uint32_t OverdriveEffect::tailFrames() const { return 16 * kBlock; }
+uint32_t OverdriveEffect::tailFrames() const { return 40 * kBlock; }
 
 // The per-block part is small next to the channel loops: built for size.
 __attribute__((optimize("Os"))) bool OverdriveEffect::process(void* state, void* work, const EffectSettings& s, bool on, float* l, float* r,
@@ -229,7 +237,7 @@ const EffectParam& DistortionEffect::param(int i) const {
     return kParams[i < 0 || i > 4 ? 0 : i];
 }
 
-uint32_t DistortionEffect::tailFrames() const { return 16 * kBlock; }
+uint32_t DistortionEffect::tailFrames() const { return 40 * kBlock; }
 
 __attribute__((optimize("Os"))) bool DistortionEffect::process(void* state, void* work, const EffectSettings& s, bool on, float* l, float* r,
                                uint32_t n) {

@@ -22,7 +22,11 @@
 // (50 = 0 dB, 100 = +12 dB, 0 mutes) and a dry / wet Mix. Gains and the wet
 // amount ramp across the block from the last block's values (no click on a
 // slammed setting); a Voice / Type change swaps the filter corners. Off fades
-// the wet out over one block and then passes the bus through untouched.
+// the wet out over one block and returns false from that block already (as
+// Dirt's Drive effect; the host still plays the faded block), then passes the
+// bus through untouched. The filters are flushed at block end (none decays
+// alone through the subnormals), and a channel whose filter memory turns
+// non-finite (a NaN / Inf input) starts over at the next block.
 // Overdrive keeps its filters in the state (no work memory); Distortion's
 // filters are its work memory. Our own design; textbook techniques.
 #pragma once
@@ -100,7 +104,7 @@ public:
     uint32_t stateBytes() const override { return sizeof(OdInst); }
     int paramCount() const override { return 5; }
     const EffectParam& param(int i) const override;
-    uint32_t tailFrames() const override;   // the DC block settles
+    uint32_t tailFrames() const override;   // the 20 Hz DC block settles (40 blocks)
     bool process(void* state, void* work, const EffectSettings& s, bool on, float* l, float* r,
                  uint32_t n) override;
 };
@@ -114,7 +118,7 @@ public:
     uint32_t workBytes() const override { return sizeof(DsWork); }
     int paramCount() const override { return 5; }
     const EffectParam& param(int i) const override;
-    uint32_t tailFrames() const override;   // the DC block settles
+    uint32_t tailFrames() const override;   // the 20 Hz DC block settles (40 blocks)
     bool process(void* state, void* work, const EffectSettings& s, bool on, float* l, float* r,
                  uint32_t n) override;
 };

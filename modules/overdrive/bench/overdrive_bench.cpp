@@ -42,8 +42,8 @@ double worst(ot::audio::IEffect& fx, uint8_t type, uint8_t knee) {
 
 void overdriveBench() {
     using namespace ot::audio;
-    std::printf("    odst.unit.ovdr %8.1f  (one stereo block, Full, Drive 100 / 17, Tone 60, Mix 70, limit 14000 M4 insn)\n",
+    std::printf("    odst.unit.ovdr %8.1f  (one stereo block, Full, Drive 100 / 17, Tone 60, Mix 70, limit 14500 M4 insn)\n",
                 worst(odst::gOverdriveEffect, odst::kFull, 17));
-    std::printf("    odst.unit.dist %8.1f  (one stereo block, Scoop, Drive 100 / 0, Tone 60, Mix 70, limit 14000 M4 insn)\n",
+    std::printf("    odst.unit.dist %8.1f  (one stereo block, Scoop, Drive 100 / 0, Tone 60, Mix 70, limit 14500 M4 insn)\n",
                 worst(odst::gDistortionEffect, odst::kScoop, 0));
 }

@@ -247,7 +247,7 @@ TEST(odst_settings_table) {
         CHECK_EQ(fx->paramCount(), 5);
         CHECK(fx->stateBytes() <= kEffectStateMax);
         CHECK(fx->workBytes() <= kEffectWorkMax);
-        CHECK(fx->tailFrames() == 16 * kBlock);
+        CHECK(fx->tailFrames() == 40 * kBlock);
         for (int i = 0; i < 5; ++i) {
             const EffectParam& p = fx->param(i);
             CHECK_STR(p.label, isOd(*fx) ? odLabels[i] : dsLabels[i]);
@@ -479,13 +479,15 @@ TEST(odst_aliasing_on_a_high_sine) {
 TEST(odst_adaa_small_signal_is_clean) {
     // 1e-4 at Drive 100 (bin 186, 1 kHz): THD + N.
     for (IEffect* fx : kBoth) {
+        // The curve's own low harmonics (Overdrive's bias gives an H2 near -60 dBc
+        // here) are not ADAA noise: H2 and H3 are left out.
         const std::vector<double> m = response(*fx, with(effectDefaults(*fx), 1, 100), 186, 1e-4f);
         double n = 0;
         for (int i = 1; i < kFft / 2; ++i)
-            if (i != 186) n += m[size_t(i)] * m[size_t(i)];
+            if (i != 186 && i != 2 * 186 && i != 3 * 186) n += m[size_t(i)] * m[size_t(i)];
         const double thdn = 10.0 * std::log10(n / (m[186] * m[186]));
-        std::printf("  %s 1e-4 at Drive 100: THD+N %.1f dB\n", fx->id(), thdn);
-        CHECK(thdn < -60.0);
+        std::printf("  %s 1e-4 at Drive 100: N %.1f dB (H2 %.1f dBc)\n", fx->id(), thdn, hDbc(m, 186, 2));
+        CHECK(thdn < -80.0);
     }
 }
 
@@ -616,6 +618,88 @@ TEST(odst_denormals) {
             CHECK(tl.back() == 0.0f && tr.back() == 0.0f);
             CHECK(rg.filtersZero());
         }
+}
+
+namespace {
+bool subnormal(float v) { return std::fpclassify(v) == FP_SUBNORMAL; }
+// Any filter memory or gain of the rig subnormal or not finite.
+bool stateUnclean(const Rig& rg) {
+    const float* f = reinterpret_cast<const float*>(rg.state);
+    const float* w = reinterpret_cast<const float*>(rg.work);
+    const int ns = int(rg.fx.stateBytes() / 4), nw = int(rg.fx.workBytes() / 4);
+    for (int i = 0; i < ns; ++i)
+        if (subnormal(f[i]) || !std::isfinite(f[i])) return true;
+    for (int i = 0; i < nw; ++i)
+        if (subnormal(w[i]) || !std::isfinite(w[i])) return true;
+    return false;
+}
+}  // namespace
+
+// A burst of every length 20 blocks + 0..399 frames, then silence: no
+// subnormal ever reaches the output or the state while the filters decay.
+TEST(odst_no_subnormals_while_decaying) {
+    for (IEffect* fx : kBoth) {
+        const EffectSettings s = isOd(*fx) ? set(odst::kFull, 100, 60) : with(effectDefaults(*fx), 1, 100);
+        int bad = 0;
+        for (int phase = 0; phase < 400; ++phase) {
+            Rig rg(*fx);
+            uint32_t z = uint32_t(77 + phase);
+            const size_t burst = 20 * kN + size_t(phase);
+            bool dirty = false;
+            float l[kN], r[kN];
+            for (int b = 0; b < 260; ++b) {
+                for (uint32_t i = 0; i < kN; ++i) {
+                    const size_t at = size_t(b) * kN + i;
+                    l[i] = at < burst ? 0.8f * va::lcg(z) : 0.0f;
+                    r[i] = at < burst ? 0.8f * va::lcg(z) : 0.0f;
+                }
+                rg.run(s, true, l, r);
+                for (uint32_t i = 0; i < kN; ++i) dirty = dirty || subnormal(l[i]) || subnormal(r[i]);
+                dirty = dirty || stateUnclean(rg);
+                if (size_t(b) * kN > burst && rg.filtersZero()) break;
+            }
+            bad += dirty ? 1 : 0;
+        }
+        std::printf("  %s subnormal phases: %d of 400\n", fx->id(), bad);
+        CHECK_EQ(bad, 0);
+    }
+}
+
+// After a hard cut at Level 100 the output is silent by tailFrames().
+TEST(odst_tail_covers_a_hard_cut) {
+    for (IEffect* fx : kBoth) {
+        float worst = 0;
+        for (uint8_t v = 0; v < 3; ++v)
+            for (uint8_t d : {0, 100}) {
+                Rig rg(*fx);
+                const size_t cut = 40 * kN, tail = fx->tailFrames();
+                Buf L = sine(110.0, 0.5f, cut + tail + 2 * kN), R = neg(L);
+                for (size_t i = cut; i < L.size(); ++i) L[i] = R[i] = 0.0f;
+                rg.runAll(set(v, d, fx->param(2).def, 100), L, R);
+                worst = std::fmax(worst, std::fmax(std::fabs(L[cut + tail]), std::fabs(R[cut + tail])));
+            }
+        std::printf("  %s at the tail's end after a cut: %.2g\n", fx->id(), double(worst));
+        CHECK(worst < 1e-5f);
+    }
+}
+
+// A NaN, an Inf or a huge sample does not latch the insert: the output is
+// finite again within two blocks.
+TEST(odst_non_finite_input_recovers) {
+    const float poison[3] = {std::nanf(""), INFINITY, 3e38f};
+    for (IEffect* fx : kBoth)
+        for (float p : poison)
+            for (uint8_t d : {0, 100}) {
+                Rig rg(*fx);
+                const EffectSettings s = with(effectDefaults(*fx), 1, d);
+                Buf L = sine(220.0, 0.5f, 20 * kN), R = neg(L);
+                L[5 * kN + 17] = p;
+                rg.runAll(s, L, R);
+                bool ok = true;
+                for (size_t i = 7 * kN; i < L.size(); ++i) ok = ok && std::isfinite(L[i]) && std::isfinite(R[i]);
+                CHECK(ok);
+                CHECK(!stateUnclean(rg));
+            }
 }
 
 // Golden hashes (host build, -ffp-contract=off): every Voice / Type, Drive,

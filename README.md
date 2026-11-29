@@ -14,6 +14,7 @@ original Polyend Tracker.
 | `modules/phaser` | PHSR | synth slot insert (effect PHAS): Mode Classic (4 stages, 140 Hz .. 2.4 kHz, a sweep that lingers low) / 80s (8 stages, 90 Hz .. 4.2 kHz, smooth sweep), Rate 0.05..8 Hz, Depth, Feedback, Spread, Mix |
 | `modules/tremolo` | TREM | synth slot insert (effect TREM): Mode Level / Pan (constant power) / Both, Rate 0.1..20 Hz, Depth, Shape Sine / Tri / Square (2 ms edges) |
 | `modules/bitcrush` | CRSH | synth slot insert (effect CRSH): Shape Hard / Soft, Crush (16 .. 4 bits), Down (hold 1..32 frames), Mix |
+| `modules/overdrive` | ODST | two synth slot inserts with anti-aliased clippers. Overdrive (effect OVDR): Voice Tight / Full / Fat (the lows split off at 320 / 180 / 110 Hz and stay clean), Drive 0..36 dB into a biased soft clipper (even and odd harmonics), Tone 720 Hz .. 13 kHz, Level, Mix. Distortion (effect DIST): Type Crunch / Scoop (mid dip) / Lead, Drive 6..48 dB into a hard clipper (odd harmonics), Tone (low / high band balance), Level, Mix |
 
 A build profile in the core lists modules by path relative to `MODULES_DIR`, so a profile can
 take synths from `opentracker-synths` and effects from here, for example

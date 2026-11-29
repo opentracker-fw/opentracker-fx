@@ -1,0 +1,22 @@
+# OpenTracker module manifest (core: docs/PLAN_3X.md §7.2, tools/profile.py).
+id      = "ODST"
+name    = "Overdrive"
+version = "1.0.0"
+api     = 1
+entry   = "overdriveModule"             # ot::mod::IModule& ot::mod::overdriveModule()
+caps    = ["effect"]
+effects = ["OVDR", "DIST"]              # per-instance effects (IModule::effect)
+sources = ["overdrive.cpp", "overdrive_module.cpp"]
+tests   = ["overdrive_test.cpp"]
+
+flash_max_bytes   = 4440              # measured 4,392 B
+sram_audio_bytes  = 0                 # no buffers (Distortion's filters are the slot's work memory)
+sdram_bytes       = 0
+fastrun_bytes     = 0
+cpu_insn_per_unit = 14500             # one stereo block (bench: odst.unit.ovdr / .dist, measured 13,556 / 13,570)
+                                      # Instructions only: the ADAA quotient is one VDIV per frame (256 a block),
+                                      # whose latency adds an estimated ~3.3k cycles a block; needs a device measurement.
+max_units         = 3
+bench             = "odst"
+bench_sources     = ["overdrive_bench.cpp"]  # in bench/; linked into the core's audio_bench
+bench_entry       = "overdriveBench"

@@ -17,8 +17,10 @@
 // Makeup ramps across the block; the on / off amount too: Off fades over one
 // block and returns false from that block already, then passes the bus
 // through untouched. The reduction is bounded (the detector reads at most
-// +24 dB, a NaN reads as nothing) and ends at 0 below 0.001 dB. Our own
-// design; textbook techniques.
+// +24 dB, a NaN reads as nothing) and ends at 0 below 0.001 dB; silence
+// (the detector at -60 dB or below) releases no slower than 80 ms, so the
+// reduction is gone before the 1 s tail ends and the host stops the insert.
+// Our own design; textbook techniques.
 #pragma once
 
 #include <cstdint>
@@ -70,7 +72,7 @@ public:
     uint32_t stateBytes() const override { return sizeof(Inst); }
     int paramCount() const override { return 6; }
     const EffectParam& param(int i) const override;
-    uint32_t tailFrames() const override;   // the gain recovers through silence (1 s)
+    uint32_t tailFrames() const override;   // the gain recovers through silence (1 s in whole blocks)
     bool process(void* state, void* work, const EffectSettings& s, bool on, float* l, float* r,
                  uint32_t n) override;
 };

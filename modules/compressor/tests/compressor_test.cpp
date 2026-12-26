@@ -307,6 +307,36 @@ TEST(comp_silence_in_silence_out) {
     CHECK(stays);
 }
 
+// The host stops calling an insert tailFrames() after its slot goes quiet:
+// by then the reduction is back at 0 even at the slowest Release (silence
+// releases no slower than ~80 ms), so the next note does not start ducked.
+TEST(comp_gain_recovers_within_the_tail) {
+    for (uint8_t mode = 0; mode < 3; ++mode) {
+        Rig rg;
+        const EffectSettings s = set(mode, 100, 100, 50, 100, 0);
+        uint32_t z = 5;
+        float l[kN], r[kN];
+        for (int b = 0; b < 200; ++b) {
+            for (uint32_t i = 0; i < kN; ++i) l[i] = 0.9f * va::lcg(z), r[i] = 0.9f * va::lcg(z);
+            rg.run(s, true, l, r);
+        }
+        const float loud = rg.st().gr;
+        const int tail = int(FX.tailFrames() / kN);
+        for (int b = 0; b < tail; ++b) {
+            std::memset(l, 0, sizeof l);
+            std::memset(r, 0, sizeof r);
+            rg.run(s, true, l, r);
+        }
+        std::printf("  %s: reduction %.1f dB, %.4f dB after the %d-block tail\n", comp::kModeName[mode], loud,
+                    rg.st().gr, tail);
+        CHECK(loud > 40.0f);
+        CHECK(rg.st().gr == 0.0f);
+    }
+    // The tail is a whole number of blocks, at least one second.
+    CHECK(FX.tailFrames() % kN == 0);
+    CHECK(FX.tailFrames() >= uint32_t(kSampleRate));
+}
+
 namespace {
 float steadyStep(const EffectSettings& s, bool on) {
     Rig rg;

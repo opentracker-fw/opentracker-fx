@@ -59,6 +59,13 @@ constexpr float kDbPerLog2 = 6.0205999f;   // 20 log10(2)
 constexpr float kLevelMin = 1e-6f;         // the detector reads at least -120 dB ...
 constexpr float kLevelMax = 16.0f;         // ... and at most +24 dB (an Inf / huge input)
 constexpr float kGrFloor = 1e-3f;          // a reduction below this (dB): 0
+// Silence releases no slower than 80 ms (subCoef(0.08)): 48 dB reach the
+// floor in ~0.9 s, inside the tail, so a note after a pause does not start
+// ducked. Silence is the detector at -60 dB or below (the mean-square
+// floor); below -54 dB every mode's target is 0 (lowest threshold -48 dB,
+// widest half knee 6 dB), so only the release speed changes there.
+constexpr float kSilentRelease = 0.0045230f;
+constexpr float kSilentDb = -59.9f;
 
 uint8_t pct(const EffectSettings& s, int i) { return s.v[i] > 100 ? 100 : s.v[i]; }
 
@@ -113,7 +120,8 @@ void compBlock(float* l, float* r, uint32_t n, Inst& st, const Block& k, bool ms
         const float xDb = ms ? 0.5f * kDbPerLog2 * log2Fast(level<true>(l + at, r + at, m))
                              : kDbPerLog2 * log2Fast(level<false>(l + at, r + at, m));
         const float t = curve(xDb - k.th, k.slope, k.halfKnee, k.inv2Knee);
-        gr += (t > gr ? k.aA : k.aR) * (t - gr);
+        const float aR = xDb < kSilentDb && k.aR < kSilentRelease ? kSilentRelease : k.aR;
+        gr += (t > gr ? k.aA : aR) * (t - gr);
         if (gr < kGrFloor) gr = 0.0f;
         const float f = float(j + 1) * invSubs;
         const float mk = k.mk0 + (k.mk1 - k.mk0) * f, w = k.w0 + (k.w1 - k.w0) * f;
@@ -136,8 +144,9 @@ const EffectParam& CompressorEffect::param(int i) const {
     return kParams[i < 0 || i > 5 ? 0 : i];
 }
 
-// One second of silence (the longest Release) in whole blocks.
-uint32_t CompressorEffect::tailFrames() const { return (kSampleRate + kBlock - 1) / kBlock * kBlock; }
+// One second of silence in whole blocks (silence releases within it).
+constexpr uint32_t kTailFrames = uint32_t((kSampleRate + float(kBlock) - 1.0f) / float(kBlock)) * kBlock;
+uint32_t CompressorEffect::tailFrames() const { return kTailFrames; }
 
 __attribute__((optimize("Os"))) bool CompressorEffect::process(void* state, void* work, const EffectSettings& s,
                                                                bool on, float* l, float* r, uint32_t n) {

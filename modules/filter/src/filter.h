@@ -4,10 +4,12 @@
 //
 // A state-variable filter (TPT, two trapezoidal integrators, low-, band- and
 // high-pass at once) per channel. Type picks the output: low-pass, band-pass
-// (peak at 0 dB, narrower with Reso) or high-pass. Cutoff 40 Hz .. 16 kHz on
-// a log scale; Reso the damping (k 2 .. 0.1, Q 0.5 .. 10), the low- and
-// high-pass outputs taken down by up to 7 dB at high Reso so the peak stays
-// in bounds. Mod moves the cutoff by up to Depth (0 .. 4 octaves):
+// or high-pass. Cutoff 40 Hz .. 16 kHz on a log scale; Reso the damping (k
+// 2 .. 0.1, Q 0.5 .. 10), the low- and high-pass outputs taken down by up to
+// 7 dB at high Reso so the peak stays in bounds; the band-pass output gets
+// that gain plus k (its peak 1 + gain / k: +3.5 dB at Reso 0, +7 dB at 30,
+// +15 dB at 100), so a broadband part keeps its level through it. Mod moves
+// the cutoff by up to Depth (0 .. 4 octaves):
 //   LFO:    a sine, up and down around Cutoff, at Rate 0.05 .. 10 Hz;
 //   Env Up: an envelope follower on the input level (2 ms attack, Rate sets
 //           the release 20 .. 500 ms) opens the filter above Cutoff;

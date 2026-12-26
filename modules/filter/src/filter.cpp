@@ -148,7 +148,7 @@ __attribute__((optimize("Os"))) bool FilterEffect::process(void* state, void* wo
     const float fc = va::clampf(40.0f * exp2n(st.cut + oct), 8.0f, 0.45f * kSampleRate);
     const float gT = va::tanPade(va::kPi * fc * va::kInvFs), kT = resoK(pct(s, 2));
     const float wetT = on ? 1.0f : 0.0f, q = passGain(kT);
-    const float cLT = type == kLp ? q : 0.0f, cBT = type == kBp ? kT : 0.0f, cHT = type == kHp ? q : 0.0f;
+    const float cLT = type == kLp ? q : 0.0f, cBT = type == kBp ? q + kT : 0.0f, cHT = type == kHp ? q : 0.0f;
     if (st.wet == 0.0f && st.g == 0.0f) {   // fresh: start at the settings, the wet fading in
         st.g = gT;
         st.k = kT;

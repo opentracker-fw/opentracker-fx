@@ -174,11 +174,33 @@ TEST(filt_lp_bp_hp_responses) {
     CHECK(g[filt::kLp][2] < -30.0);
     CHECK(std::fabs(g[filt::kHp][2]) < 0.5);
     CHECK(g[filt::kHp][0] < -30.0);
-    CHECK(std::fabs(g[filt::kBp][1]) < 0.5);
-    CHECK(g[filt::kBp][0] < -15.0 && g[filt::kBp][2] < -15.0);
+    // Band-pass: the pass gain plus k, so the peak is 1 + passGain(k) / k
+    // (Reso 30: k 0.81, +7 dB).
+    const double kd = double(filt::resoK(30));
+    CHECK(std::fabs(g[filt::kBp][1] - dB(1.0 + double(filt::passGain(filt::resoK(30))) / kd)) < 0.5);
+    CHECK(g[filt::kBp][1] - g[filt::kBp][0] > 18.0 && g[filt::kBp][1] - g[filt::kBp][2] > 18.0);   // three octaves out
     // The two-pole slopes: 12 dB an octave well past the corner.
     const double f30 = filt::cutoffHz(30);
     CHECK_NEAR(gainDb(set(filt::kLp, 30, 30), f30 * 4.0) - gainDb(set(filt::kLp, 30, 30), f30 * 8.0), 12.0, 1.0);
+}
+
+TEST(filt_bp_on_a_saw_is_near_the_dry_level) {
+    // A broadband saw (220 Hz) at the defaults but Type BP: within 6 dB of
+    // the dry level (an auto-wah should not drop the part out of the mix);
+    // at Reso 100 (Q 10: a harmonic or two) within 8 dB.
+    for (uint8_t reso : {0, 30, 100}) {
+        Rig rg;
+        Buf x(160 * kN);
+        for (size_t i = 0; i < x.size(); ++i) {
+            const double p = 220.0 * double(i) / kFs;
+            x[i] = float(0.5 * (2.0 * (p - std::floor(p)) - 1.0));
+        }
+        Buf L = x, R = neg(x);
+        rg.runAll(with(with(effectDefaults(FX), 0, filt::kBp), 2, reso), L, R);
+        const double d = dB(rms(L, 40 * kN, L.size()) / rms(x, 40 * kN, x.size()));
+        std::printf("  BP Reso %d on a saw: %+.1f dB\n", reso, d);
+        CHECK(std::fabs(d) < (reso == 100 ? 8.0 : 6.0));
+    }
 }
 
 TEST(filt_resonance_peaks_at_cutoff) {
@@ -453,7 +475,7 @@ TEST(filt_golden_hash) {
     }
     const uint64_t got = fnv(l, r);
     std::printf("  FILT golden: %016llx\n", (unsigned long long)got);
-    CHECK_EQ(got, uint64_t(0xdebeee6864de642dull));
+    CHECK_EQ(got, uint64_t(0xdf5ebb06fdf81445ull));
 }
 
 TEST(filt_module_offers_the_effect) {

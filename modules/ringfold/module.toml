@@ -1,0 +1,22 @@
+# OpenTracker module manifest (core: docs/PLAN_3X.md §7.2, tools/profile.py).
+id      = "RING"
+name    = "Ring Mod"
+version = "1.0.0"
+api     = 1
+entry   = "ringfoldModule"              # ot::mod::IModule& ot::mod::ringfoldModule()
+caps    = ["effect"]
+effects = ["RING", "FOLD"]              # per-instance effects (IModule::effect)
+sources = ["ringfold.cpp", "ringfold_module.cpp"]
+tests   = ["ringfold_test.cpp"]
+
+flash_max_bytes   = 6350              # measured 6,275 B
+sram_audio_bytes  = 0                 # no buffers
+sdram_bytes       = 0
+fastrun_bytes     = 0
+cpu_insn_per_unit = 14500             # one stereo block (bench: ring.unit.ring / .fold, measured 10,727 / 14,282)
+                                      # Instructions only: past the first fold the ADAA quotient is one VDIV per
+                                      # frame, whose latency adds up to ~3.3k cycles a block; needs a device measurement.
+max_units         = 3
+bench             = "ring"
+bench_sources     = ["ringfold_bench.cpp"]  # in bench/; linked into the core's audio_bench
+bench_entry       = "ringfoldBench"

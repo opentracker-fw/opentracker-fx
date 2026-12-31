@@ -1,0 +1,20 @@
+# OpenTracker module manifest (core: docs/PLAN_3X.md §7.2, tools/profile.py).
+id      = "FILT"
+name    = "Filter"
+version = "1.0.0"
+api     = 1
+entry   = "filterModule"                # ot::mod::IModule& ot::mod::filterModule()
+caps    = ["effect"]
+effects = ["FILT"]                      # per-instance effects (IModule::effect)
+sources = ["filter.cpp", "filter_module.cpp"]
+tests   = ["filter_test.cpp"]
+
+flash_max_bytes   = 2700              # measured 2,634 B
+sram_audio_bytes  = 0                 # no buffers (the filter memory is in the state)
+sdram_bytes       = 0
+fastrun_bytes     = 0
+cpu_insn_per_unit = 8500              # one stereo block (bench: filt.unit, measured 8,182)
+max_units         = 3
+bench             = "filt"
+bench_sources     = ["filter_bench.cpp"]  # in bench/; linked into the core's audio_bench
+bench_entry       = "filterBench"

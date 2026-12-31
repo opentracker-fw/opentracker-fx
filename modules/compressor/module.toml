@@ -1,0 +1,20 @@
+# OpenTracker module manifest (core: docs/PLAN_3X.md §7.2, tools/profile.py).
+id      = "COMP"
+name    = "Compressor"
+version = "1.0.0"
+api     = 1
+entry   = "compressorModule"            # ot::mod::IModule& ot::mod::compressorModule()
+caps    = ["effect"]
+effects = ["COMP"]                      # per-instance effects (IModule::effect)
+sources = ["compressor.cpp", "compressor_module.cpp"]
+tests   = ["compressor_test.cpp"]
+
+flash_max_bytes   = 2300              # measured 2,238 B
+sram_audio_bytes  = 0                 # no buffers
+sdram_bytes       = 0
+fastrun_bytes     = 0
+cpu_insn_per_unit = 5000              # one stereo block (bench: comp.unit, measured 4,772)
+max_units         = 3
+bench             = "comp"
+bench_sources     = ["compressor_bench.cpp"]  # in bench/; linked into the core's audio_bench
+bench_entry       = "compressorBench"
